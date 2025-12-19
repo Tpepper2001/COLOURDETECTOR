@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Color Detector - 4 Formats</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --dark: #2c3e50;
+            --light: #f8f9fa;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #eef2f7;
+            color: var(--dark);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 1000px;
+            width: 100%;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        h1 { text-align: center; margin-bottom: 30px; }
+
+        .upload-section {
+            border: 2px dashed var(--primary);
+            padding: 40px;
+            text-align: center;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: 0.3s;
+            margin-bottom: 30px;
+        }
+
+        .upload-section:hover { background: #f0f7ff; }
+
+        #imagePreview {
+            max-width: 100%;
+            max-height: 400px;
+            display: none;
+            margin: 20px auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+        .palette-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .color-card {
+            background: var(--light);
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #ddd;
+            transition: transform 0.2s;
+        }
+
+        .color-card:hover { transform: translateY(-5px); }
+
+        .color-swatch {
+            height: 100px;
+            width: 100%;
+        }
+
+        .color-info {
+            padding: 15px;
+            font-size: 0.85rem;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 2px;
+        }
+
+        .label { font-weight: bold; color: #666; }
+
+        #fileInput { display: none; }
+
+        .loading { display: none; text-align: center; font-style: italic; color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Image Color Detector</h1>
+    
+    <div class="upload-section" onclick="document.getElementById('fileInput').click()">
+        <p>Click to Upload or Drag & Drop an Image</p>
+        <input type="file" id="fileInput" accept="image/*">
+    </div>
+
+    <div class="loading" id="loading">Processing image colors...</div>
+    
+    <img id="imagePreview">
+
+    <div class="palette-grid" id="palette">
+        <!-- Colors will appear here -->
+    </div>
+</div>
+
+<canvas id="canvas" style="display:none;"></canvas>
+
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const imagePreview = document.getElementById('imagePreview');
+    const palette = document.getElementById('palette');
+    const loading = document.getElementById('loading');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    fileInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        loading.style.display = 'block';
+        palette.innerHTML = '';
+
+        reader.onload = function(event) {
+            imagePreview.src = event.target.result;
+            imagePreview.style.display = 'block';
+            
+            imagePreview.onload = function() {
+                processImage(imagePreview);
+            };
+        };
+        reader.readAsDataURL(file);
+    });
+
+    function processImage(img) {
+        // Resize for performance
+        const scale = Math.min(100 / img.width, 100 / img.height);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const colorCounts = {};
+        
+        // Sample pixels (every 4th pixel to save time)
+        for (let i = 0; i < imageData.length; i += 16) {
+            const r = imageData[i];
+            const g = imageData[i+1];
+            const b = imageData[i+2];
+            // Simplify color to group similar shades
+            const rgb = `${Math.round(r/10)*10},${Math.round(g/10)*10},${Math.round(b/10)*10}`;
+            colorCounts[rgb] = (colorCounts[rgb] || 0) + 1;
+        }
+
+        // Sort by frequency
+        const sortedColors = Object.keys(colorCounts)
+            .sort((a, b) => colorCounts[b] - colorCounts[a])
+            .slice(0, 8); // Get top 8 dominant colors
+
+        displayPalette(sortedColors);
+        loading.style.display = 'none';
+    }
+
+    function displayPalette(colors) {
+        palette.innerHTML = '';
+        colors.forEach(rgbStr => {
+            const [r, g, b] = rgbStr.split(',').map(Number);
+            
+            const hex = rgbToHex(r, g, b);
+            const hsl = rgbToHsl(r, g, b);
+            const cmyk = rgbToCmyk(r, g, b);
+
+            const card = document.createElement('div');
+            card.className = 'color-card';
+            card.innerHTML = `
+                <div class="color-swatch" style="background-color: rgb(${r},${g},${b})"></div>
+                <div class="color-info">
+                    <div class="info-row"><span class="label">HEX</span><span>${hex}</span></div>
+                    <div class="info-row"><span class="label">RGB</span><span>${r}, ${g}, ${b}</span></div>
+                    <div class="info-row"><span class="label">HSL</span><span>${hsl}</span></div>
+                    <div class="info-row"><span class="label">CMYK</span><span>${cmyk}</span></div>
+                </div>
+            `;
+            palette.appendChild(card);
+        });
+    }
+
+    // --- CONVERSION LOGIC ---
+
+    function rgbToHex(r, g, b) {
+        return "#" + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+    }
+
+    function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h, s, l = (max + min) / 2;
+
+        if (max === min) {
+            h = s = 0;
+        } else {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            switch (max) {
+                case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+                case g: h = (b - r) / d + 2; break;
+                case b: h = (r - g) / d + 4; break;
+            }
+            h /= 6;
+        }
+        return `${Math.round(h * 360)}°, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%`;
+    }
+
+    function rgbToCmyk(r, g, b) {
+        let c = 1 - (r / 255);
+        let m = 1 - (g / 255);
+        let y = 1 - (b / 255);
+        let k = Math.min(c, Math.min(m, y));
+
+        if (k === 1) return "0%, 0%, 0%, 100%";
+
+        c = Math.round((c - k) / (1 - k) * 100);
+        m = Math.round((m - k) / (1 - k) * 100);
+        y = Math.round((y - k) / (1 - k) * 100);
+        k = Math.round(k * 100);
+
+        return `${c}%, ${m}%, ${y}%, ${k}%`;
+    }
+</script>
+
+</body>
+</html>
